@@ -29,6 +29,7 @@ export class Tracker {
     this.stepGot = [];          // phrase: notes pressed during the current step
     this.shift = null;          // phrase in any key: semitones from the written key
     this.restrike = null;       // phrase: notes a step finished on without striking, if struck again next
+    this.fresh = null;          // melody in any key: a wrong note that may be a fresh start
     this.marks = [];            // notes to colour for the latest verdict
     this.progress = 0;          // phrase steps completed
     this.played = [];           // melody: notes to draw
@@ -81,8 +82,21 @@ export class Tracker {
     if (next.status !== 'wrong') {
       this.attempt = next.status === 'right' ? [] : [...this.attempt, m];
       this.played = [...this.attempt];
+      this.fresh = null;
       return next;
     }
+    // In any key the first note sets the key, so a slip there would stick. After a wrong note, also try that
+    // note as a fresh start: if this one continues the shape from it, carry on from there.
+    if (this.anyKey && this.fresh) {
+      const again = judge(this.ex, [this.fresh, m], this.strict, true);
+      if (again.status !== 'wrong') {
+        this.attempt = again.status === 'right' ? [] : [this.fresh, m];
+        this.played = [...this.attempt];
+        this.fresh = null;
+        return again;
+      }
+    }
+    if (this.anyKey) this.fresh = m;
     // Starting over from the first note is fine too.
     if (this.attempt.length && !this.anyKey && judge(this.ex, [m], this.strict).status !== 'wrong') {
       this.attempt = [m];
@@ -92,8 +106,21 @@ export class Tracker {
     return { ...next, at: this.attempt.length };
   }
 
+  // The left-hand notes of the chord the current step is in: the latest step at or before it that has any.
+  currentBass() {
+    const shift = this.shift ?? 0;
+    for (let j = this.step; j >= 0; j--) {
+      const st = this.ex.steps[j];
+      const split = (st.split ?? this.ex.split);
+      const low = st.notes.map(midiOf).filter((x) => x < split);
+      if (low.length) return low.map((x) => x + shift);
+    }
+    return [];
+  }
+
   pressStep(m) {
     const steps = this.ex.steps;
+    if (this.step >= steps.length) return { status: 'pending', marks: [], done: this.step }; // already finished
     // A step can finish on notes that were still sounding (a held bass, a common tone, the pedal). If the player
     // then strikes one of those notes again, it belongs to that finished step, not to the next one.
     if (this.restrike?.has(m)) {
@@ -112,6 +139,11 @@ export class Tracker {
     const split = (steps[this.step].split ?? this.ex.split) + (this.shift ?? 0); // technique: hands split per step
     const fits = (x) => (this.strict ? want.includes(x) : want.some((w) => pcOf(w) === pcOf(x)));
 
+    // Re-striking the bass of the chord you're on, under the melody, is neither progress nor a mistake.
+    if (!fits(m) && m < split && this.currentBass().some((b) => (this.strict ? b === m : pcOf(b) === pcOf(m)))) {
+      this.stepGot = this.stepGot.filter((x) => x !== m);
+      return { status: 'pending', marks: [], done: this.step };
+    }
     if (!fits(m)) {
       this.stepGot = this.stepGot.filter((x) => x !== m);
       return { status: 'wrong', marks: [{ midi: m, ok: false }], hand: m < split ? 'left' : 'right', step: steps[this.step], done: this.step };

@@ -376,6 +376,9 @@ export function matchStep(got, want, split, strict) {
   const wantR = want.filter((m) => m >= split);
   if (wantL.length && wantR.length) {
     const res = handsMatch(got, wantL, wantR, split, strict);
+    // Octaves are free, so F♯2 + F♯3 could pass for "left hand F♯, right hand F♯": a step needs at least as many
+    // notes as are written before it counts (doublings beyond that are fine).
+    if (new Set(got).size < want.length) return { ok: false, left: res.left, right: res.right, hands: { left: res.left, right: res.right } };
     return { ...res, hands: { left: res.left, right: res.right } };
   }
   const sorted = [...got].sort((a, b) => a - b);
@@ -613,11 +616,19 @@ function judgeHands(ex, played, strict, anyKey) {
     ? (m < split ? lh : rh).includes(m)
     : lhPcs.has(pcOf(m)) || rhPcs.has(pcOf(m)));
   const marks = played.map((m) => ({ midi: m, ok: fits(m) }));
-  if (played.length < lh.length + rh.length) {
-    return { status: 'pending', marks: anyKey ? played.map((m) => ({ midi: m, ok: true })) : marks };
-  }
-
+  const pending = { status: 'pending', marks: anyKey ? played.map((m) => ({ midi: m, ok: true })) : marks };
+  const total = lh.length + rh.length;
+  if (strict && played.length < total) return pending;
   const { ok, left, right } = handsMatch(played, lh, rh, split, strict);
+  if (ok && new Set(played).size < total) return pending; // as many notes as written, at least (see matchStep)
+  if (!ok && !strict) {
+    // Right as soon as the notes split into a correct left and right hand. Wrong once enough notes are down and
+    // one belongs to neither hand or the lowest isn't the bass; otherwise wait (a hand may still be coming,
+    // or doubling notes in octaves).
+    const stray = played.some((m) => !fits(m));
+    const bassWrong = pcOf(Math.min(...played)) !== pcOf(lh[0]);
+    if (played.length < total || (!stray && !bassWrong && played.length < total + 2)) return pending;
+  }
   if (!ok && !left) marks.find((x) => x.midi === Math.min(...played)).ok = false; // point at the bass
   return { status: ok ? 'right' : 'wrong', marks, hands: { left, right } };
 }
