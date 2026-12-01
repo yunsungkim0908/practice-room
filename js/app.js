@@ -58,6 +58,7 @@ const state = {
   marks: [],          // judged notes from the latest press
   held: new Set(),
   progress: 0,        // phrase steps completed
+  viewPage: null,     // page of a long exercise you've flipped to (null: follow your playing)
   learning: null,     // action waiting for a MIDI button press
   pedal: false,       // sustain pedal down
   recorded: false,    // stats already counted for this exercise
@@ -79,7 +80,7 @@ buildPiano();
 function nextExercise() {
   clearTimeout(state.nextTimer);
   audio.stopPlayback();
-  Object.assign(state, { tracker: null, marks: [], recorded: false, ex: null, progress: 0 });
+  Object.assign(state, { tracker: null, marks: [], recorded: false, ex: null, progress: 0, viewPage: null });
   if (settings.mode === 'free') {
     state.phase = 'idle';
     render();
@@ -187,6 +188,7 @@ function onNote(m, on, velocity, source) {
 function answerNote(m) {
   const ex = state.ex;
   if (!ex || (state.phase !== 'asking' && state.phase !== 'revealed')) return;
+  state.viewPage = null; // playing brings the staff back to where you are
   const res = state.tracker.press(m);
   state.marks = res.marks;
   state.progress = state.tracker.progress;
@@ -225,6 +227,9 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'Backspace') {
     e.preventDefault();
     reveal();
+  } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && state.pages > 1) {
+    e.preventDefault();
+    turnPage(e.key === 'ArrowLeft' ? -1 : 1);
   } else if (e.key === 'Escape' && state.learning) {
     state.learning = null;
     buildButtons();
@@ -371,16 +376,23 @@ function phraseColumns(ex, spell) {
   // Written notes (reading, technique, a revealed answer): a page of up to 16 steps, turning as you play.
   // Also once a phrase you were listening to is right: show it as written, with its fingering.
   if (state.phase === 'revealed' || ex.exact || (state.phase === 'right' && !anyKeyNow())) {
+    // Page through long exercises 16 notes at a time. The view follows your playing unless you've paged
+    // somewhere else with ‹ › (or ← →); playing a note brings it back.
     const PAGE = 16;
-    const start = Math.min(Math.floor(done / PAGE), Math.ceil(ex.steps.length / PAGE) - 1) * PAGE;
+    const pages = Math.ceil(ex.steps.length / PAGE);
+    const following = Math.min(Math.floor(done / PAGE), pages - 1);
+    const viewing = Math.max(0, Math.min(pages - 1, state.viewPage ?? following));
+    state.pages = pages;
+    state.pageShown = viewing;
+    const start = viewing * PAGE;
     const page = ex.steps.slice(start, start + PAGE);
     const cls = (i) => (state.phase === 'revealed' ? 'answer' : i < done ? 'right' : i === done && missed ? 'wrong' : 'given');
     const columns = page.map((st, k) => ({
       notes: st.notes.map((n) => ({ n, cls: cls(start + k), finger: settings.fingering ? n.finger : null, staff: n.staff })),
       bar: k > 0 && st.beat === 0,
     }));
-    const caption = ex.steps.length > PAGE ? `Notes ${start + 1}–${start + page.length} of ${ex.steps.length}` : '';
-    return { columns, carry: true, caption };
+    const pager = pages > 1 ? `Notes ${start + 1}–${start + page.length} of ${ex.steps.length}` : '';
+    return { columns, carry: true, pager };
   }
   const columns = [];
   const played = state.tracker.playedSteps;
@@ -499,8 +511,13 @@ function render(message) {
   }
   document.body.dataset.phase = state.phase;
 
-  const { columns, carry, caption } = staffColumns();
-  renderStaff($('staff'), columns, { carry, caption, keySig: state.ex?.keySig ?? 0 });
+  state.pages = 0;
+  const { columns, carry, pager } = staffColumns();
+  renderStaff($('staff'), columns, { carry, keySig: state.ex?.keySig ?? 0 });
+  $('pager').hidden = !pager;
+  $('page-label').textContent = pager ?? '';
+  $('page-prev').disabled = !state.pages || state.pageShown <= 0;
+  $('page-next').disabled = !state.pages || state.pageShown >= state.pages - 1;
   piano.paint(keyStates());
 
   // Live chord name for whatever is held down.
@@ -752,6 +769,13 @@ function showTab(name) {
   document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.dataset.panel !== name; });
 }
 document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+function turnPage(step) {
+  state.viewPage = Math.max(0, Math.min(state.pages - 1, (state.pageShown ?? 0) + step));
+  render();
+}
+$('page-prev').addEventListener('click', () => turnPage(-1));
+$('page-next').addEventListener('click', () => turnPage(1));
 
 $('btn-start').addEventListener('click', start);
 $('btn-play').addEventListener('click', playCurrent);

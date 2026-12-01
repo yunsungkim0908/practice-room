@@ -93,9 +93,8 @@ function ottavaFor(ds, treble) {
 
 // columns: [{ notes: [{ n, cls, finger?, staff? }], label?, bar? }] — bar draws a bar line before the column. carry: accidentals persist left to right (melodies).
 // Notes far above or below a staff get written nearer it with 8va/15ma (or 8vb/15mb) automatically.
-// caption: a short note drawn in the top-left corner (e.g. which page of a long exercise this is).
 // keySig: sharps (positive) or flats (negative) in the key signature, or 0 for none.
-export function renderStaff(svg, columns, { carry = false, caption = '', keySig = 0 } = {}) {
+export function renderStaff(svg, columns, { carry = false, keySig = 0 } = {}) {
   // The notes start after the clef and the key signature. Long phrases widen the staff instead of crowding.
   const X0 = X_CLEF + Math.abs(keySig) * 9 + 18;
   const WIDTH = Math.max(520, X0 + 24 + columns.length * 36);
@@ -111,9 +110,8 @@ export function renderStaff(svg, columns, { carry = false, caption = '', keySig 
   fitGlyph(el('text', { x: 0, y: 0, class: 'clef' }, g), '𝄞', 16, T - 13, T + 52);
   fitGlyph(el('text', { x: 0, y: 0, class: 'clef' }, g), '𝄢', 18, B - 1, B + 31);
 
-  if (caption) el('text', { x: 8, y: 14, class: 'col-label caption' }, g).textContent = caption;
   const OTTAVA = { 1: '8va', 2: '15ma', '-1': '8vb', '-2': '15mb' };
-  // 8va/15ma go above the staff they apply to, 8vb/15mb below it (for the bass staff, below its fingering).
+  // 8va/15ma go above the treble staff, 8vb/15mb below it; the bass staff's go below its fingering.
   const inKey = keyAccidentals(keySig);
   const sigPos = keySig > 0 ? KEY_SHARPS : KEY_FLATS;
   for (let i = 0; i < Math.abs(keySig); i++) {
@@ -133,7 +131,8 @@ export function renderStaff(svg, columns, { carry = false, caption = '', keySig 
   };
   for (const [staff, k] of Object.entries(ottava)) {
     if (!k) continue;
-    const y = staff === 'treble' ? (k > 0 ? T - 40 : T + 40 + 16) : (k > 0 ? B - 8 : B + 40 + 46);
+    // (The bass staff's marks go below it either way: above it, they'd run through notes in the gap between staves.)
+    const y = staff === 'treble' ? (k > 0 ? T - 40 : T + 40 + 16) : B + 40 + 46;
     el('text', { x: 50, y, class: 'ottava' }, g).textContent = OTTAVA[k];
     el('line', { x1: 50 + OTTAVA[k].length * 6 + 4, x2: WIDTH - 12, y1: y - 3, y2: y - 3, class: 'ottava-line' }, g);
   }
