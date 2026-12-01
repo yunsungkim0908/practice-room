@@ -119,6 +119,7 @@ body[data-phase="right"] .title { color: var(--right); }
 .clef { font-family: var(--music); font-size: 40px; fill: var(--ink); }
 .note { fill: var(--ink); transition: fill 120ms; }
 .note .acc { font-family: var(--music); font-size: 19px; text-anchor: middle; }
+.key-sig { font-family: var(--music); font-size: 19px; text-anchor: middle; fill: var(--ink); }
 .note.held { fill: var(--held); }
 .note.right { fill: var(--right); }
 .note.wrong { fill: var(--wrong); }

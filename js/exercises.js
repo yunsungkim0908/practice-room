@@ -1,7 +1,7 @@
 // Exercise generation (random but musically sensible) and answer checking.
 import {
   CHORDS, INTERVALS, INVERSION_NAMES, SPELLINGS, buildChord, bestRoot, chordOptional, degreeNote,
-  midiOf, mod, noteName, parseNote, pcOf, spellingCost, transpose,
+  keySignature, midiOf, mod, noteName, parseNote, pcOf, spellingCost, transpose,
 } from './theory.js';
 import { TECHNIQUE, makeTechnique } from './technique.js';
 import { chordFingering, lineFingering } from './fingering.js';
@@ -34,7 +34,10 @@ const chromaticStarts = (s) => {
 };
 
 // The keys chosen in settings for a scale; none chosen means all of them.
-const keysFor = (scale, s) => (s[`${scale}Keys`]?.length ? s[`${scale}Keys`] : KEYS[scale]);
+const keysFor = (scale, s) => {
+  const kind = scale === 'major' ? 'major' : 'minor'; // harmonic and melodic minor share the minor keys
+  return s[`${kind}Keys`]?.length ? s[`${kind}Keys`] : KEYS[kind];
+};
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const randInt = (rng, n) => Math.floor(rng() * n);
@@ -88,7 +91,12 @@ export function specsFor(mode, s) {
     for (const kind of s.techKinds) {
       // Chromatic scales are the same in any key, so one item; they start on any note from the chosen keys.
       if (kind === 'chromatic') { out.push({ key: `${mode}:chromatic`, label: TECHNIQUE.chromatic, kind, scale: 'major' }); continue; }
-      for (const scale of s.scales) out.push({ key: `${mode}:${kind}:${scale}`, label: `${scale} ${TECHNIQUE[kind]}`, kind, scale });
+      // Melodic minor only changes scales; arpeggios and broken triads use the minor as it is.
+      for (const scale of s.techScales ?? s.scales) {
+        if (scale === 'melodic' && kind !== 'scale') continue;
+        const name = { major: 'major', minor: kind === 'scale' ? 'harmonic minor' : 'minor', melodic: 'melodic minor' }[scale];
+        out.push({ key: `${mode}:${kind}:${scale}`, label: `${name} ${TECHNIQUE[kind]}`, kind, scale });
+      }
     }
   } else if (mode === 'ear-melody') {
     for (const scale of s.scales) out.push({ key: `${mode}:${scale}`, label: `${scale} keys`, scale });
@@ -234,6 +242,11 @@ export function makePhrase(spec, bars, rng, keys = KEYS[spec.scale]) {
           for (let x = cur - 2; x <= cur + 2; x++) if (goal.includes(mod(x, 7)) && x !== cur) near.push(x);
           if (!near.length) { ok = false; return; }
           d = near.sort((a, c) => Math.abs(a - cur) - Math.abs(c - cur))[0];
+        } else if (!notes.length) {
+          // The first note: any note of the first chord, anywhere in the melody's range.
+          const first = [];
+          for (let x = 0; x <= 9; x++) if (tones.includes(mod(x, 7))) first.push(x);
+          d = pick(rng, first);
         } else if (beat === ch.beat) {
           const near = [];
           for (let x = cur - 4; x <= cur + 4; x++) if (tones.includes(mod(x, 7)) && x !== cur) near.push(x);
@@ -292,7 +305,7 @@ function phraseExercise(mode, spec, settings, rng, base) {
     ...steps.map((st) => ({ midis: [midiOf(st.notes.at(-1))], at: lead + (st.bar * 4 + st.beat) * BEAT, dur: st.len * BEAT * 0.95 })),
   ];
   const ex = {
-    ...base, check: 'steps', steps, split: 60, given: [], playback,
+    ...base, check: 'steps', steps, split: 60, given: [], playback, keySig: keySignature(tonic, spec.scale),
     answer: steps.flatMap((st) => st.notes),
     answerTitle: `${numerals} in ${keyName}`,
     answerDetail: `${steps.length} melody notes over ${prog.length} bars, left hand ${LEFT_HAND[spec.lh]}`,
@@ -307,6 +320,7 @@ function phraseExercise(mode, spec, settings, rng, base) {
   if (settings.anyKey) {
     return {
       ...ex, title: 'Play back both hands',
+      keySig: 0, // played back in any key, so no one key signature
       subtitle: `${prog.length} bars in a ${spec.scale} key, after the key chord. Start from any note.`,
       answerDetail: `${ex.answerDetail}, played in ${keyName}`,
     };
@@ -371,7 +385,8 @@ export function matchStep(got, want, split, strict) {
 
 export function melodyDegrees(len, rng) {
   for (let t = 0; t < 500; t++) {
-    const ds = [pickWeighted(rng, [0, 2, 4], [3, 1, 1])];
+    // Open on any of the usual first notes: 1, 3 or 5 most often, also 2, 6, or the 7th or 5th below.
+    const ds = [pickWeighted(rng, [0, 2, 4, 1, 5, -1, -3], [2, 2, 2, 1, 1, 1, 1])];
     while (ds.length < len - 1) {
       const prev = ds.at(-1);
       const lastMove = ds.length > 1 ? prev - ds.at(-2) : 0;
@@ -524,7 +539,7 @@ export function makeExercise(mode, spec, settings, rng = Math.random) {
     title: 'Play back the melody',
     subtitle: `${keyName}, ${notes.length} notes. You'll hear the key chord first.` +
       (settings.showHint ? ` It starts on ${noteName(notes[0], true)}.` : ''),
-    answerTitle: names, answerDetail: keyName,
+    answerTitle: names, answerDetail: keyName, keySig: keySignature(tonic, spec.scale),
   };
 }
 

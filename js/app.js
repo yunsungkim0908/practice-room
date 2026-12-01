@@ -22,7 +22,8 @@ const DEFAULTS = {
   strict: false,
   showHint: true,
   echo: false,
-  autoNext: true,
+  autoAdvance: false,  // go to the next item by itself when right (off: wait for Next)
+  techScales: ['major', 'minor'],
   nameChords: true,
   anyKey: false,
   leftHand: ['root', 'fifth', 'octave'],
@@ -130,9 +131,9 @@ function succeed() {
   record(true);
   state.phase = 'right';
   const msg = firstTry ? pick(['Right.', 'Yes, that’s it.', 'Correct.', 'Nailed it.']) : 'That’s it.';
-  render(`${msg} ${state.ex.answerTitle}, ${lowerFirst(state.ex.answerDetail)}.`);
+  render(`${msg} ${state.ex.answerTitle}, ${lowerFirst(state.ex.answerDetail)}.` + (settings.autoAdvance ? '' : ' Press Next when you’re ready.'));
   if (MODES[settings.mode].ear && !SEQUENTIAL.includes(state.ex.check)) setTimeout(() => audio.play(state.ex.playback), 150);
-  if (settings.autoNext) state.nextTimer = setTimeout(nextExercise, 1600);
+  if (settings.autoAdvance) state.nextTimer = setTimeout(nextExercise, 1600);
 }
 
 function fail(res) {
@@ -192,8 +193,8 @@ function answerNote(m) {
   if (res.status === 'right') {
     if (state.phase === 'revealed') {
       state.phase = 'right';
-      render('That’s it.');
-      state.nextTimer = setTimeout(nextExercise, 1200);
+      render(settings.autoAdvance ? 'That’s it.' : 'That’s it. Press Next when you’re ready.');
+      if (settings.autoAdvance) state.nextTimer = setTimeout(nextExercise, 1200);
     } else {
       succeed();
     }
@@ -499,7 +500,7 @@ function render(message) {
   document.body.dataset.phase = state.phase;
 
   const { columns, carry, caption } = staffColumns();
-  renderStaff($('staff'), columns, { carry, caption });
+  renderStaff($('staff'), columns, { carry, caption, keySig: state.ex?.keySig ?? 0 });
   piano.paint(keyStates());
 
   // Live chord name for whatever is held down.
@@ -594,7 +595,7 @@ function chipButtons(wrap, items, key, { single, all }) {
   for (const [value, label] of items) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = label;
+    setSymbol(b, String(label));
     const on = () => (single ? settings[key] === value : settings[key].includes(value));
     b.setAttribute('aria-pressed', on());
     b.addEventListener('click', () => {
@@ -615,9 +616,9 @@ function changed(key, value) {
   if (state.started) nextExercise(); else render();
 }
 
-// Key pickers for each scale in use; nothing picked means every key.
-function keyGroups(pool) {
-  for (const scale of settings.scales) {
+// Key pickers for the scales in use (harmonic and melodic minor share the minor keys); nothing picked = every key.
+function keyGroups(pool, scales = settings.scales) {
+  for (const scale of [...new Set(scales.map((x) => (x === 'major' ? 'major' : 'minor')))]) {
     const label = (k) => noteName(parseNote(k)) + (scale === 'minor' ? 'm' : '');
     pool.appendChild(chipGroup(`${scale[0].toUpperCase() + scale.slice(1)} keys`, KEYS[scale].map((k) => [k, label(k)]), `${scale}Keys`, { all: true }));
   }
@@ -658,8 +659,8 @@ function buildPool() {
     else pool.appendChild(chipGroup('How it’s played', [['up', 'Rising'], ['down', 'Falling'], ['harmonic', 'Together']], 'earDirections'));
   } else if (mode === 'technique') {
     pool.appendChild(chipGroup('Exercise', Object.entries(TECHNIQUE).map(([k, v]) => [k, v[0].toUpperCase() + v.slice(1)]), 'techKinds'));
-    pool.appendChild(chipGroup('Scale', [['major', 'Major'], ['minor', 'Minor (harmonic)']], 'scales'));
-    keyGroups(pool);
+    pool.appendChild(chipGroup('Scale', [['major', 'Major'], ['minor', 'Harmonic minor'], ['melodic', 'Melodic minor']], 'techScales'));
+    keyGroups(pool, settings.techScales);
     pool.appendChild(chipGroup('Hands', [['both', 'Together'], ['right', 'Right'], ['left', 'Left']], 'techHands', { single: true }));
     const most = maxOctaves(settings);
     if (settings.techOctaves > most) settings.techOctaves = most;
@@ -684,7 +685,7 @@ function buildOptions() {
     ['showHint', 'Show the starting note', 'In listening modes, mark the first or lowest note.', true],
     ['fingering', 'Show fingering', 'Suggested fingers on written music, and on every answer once you’ve played it or asked for it.'],
     ['nameChords', 'Name what I play', 'Show the chord name for the notes you hold.'],
-    ['autoNext', 'Move on when right', 'Go to the next item automatically.'],
+    ['autoAdvance', 'Move on when right', 'Go to the next item by itself. Off: stay on the answer until you press Next.'],
     ['echo', 'Play my MIDI keyboard through the app', 'Turn on if your keyboard has no speakers of its own.'],
   ];
   const size = chipGroup('My keyboard', [[61, '61 keys (C2 to C7)'], [88, '88 keys']], 'keyRange', { single: true });
@@ -778,6 +779,7 @@ if (params.has('mode') && ALL_MODES[params.get('mode')]) { settings.mode = param
 if (params.has('anyKey')) settings.anyKey = true; // not saved
 if (params.has('oct')) settings.techOctaves = Number(params.get('oct'));
 if (params.has('tech')) settings.techKinds = [params.get('tech')];
+if (params.has('scale')) settings.techScales = [params.get('scale')];
 if (params.has('phrase')) Object.assign(settings, { handsMaterial: ['phrases'], phraseBars: Number(params.get('phrase')) || 4 });
 if (params.has('sim') || params.has('reveal')) {
   state.started = true;

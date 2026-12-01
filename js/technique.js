@@ -1,12 +1,12 @@
 // Hanon-style technique: scales, arpeggios and broken triads up the scale, in any key,
 // hands an octave apart (or one hand), with suggested fingering on every note.
-import { degreeNote, midiOf, mod, noteName, parseNote, spellMidi } from './theory.js';
+import { degreeNote, keySignature, midiOf, mod, noteName, parseNote, spellMidi } from './theory.js';
 import { arpeggioFingering, chromaticFingering, scaleFingering } from './fingering.js';
 
 export const TECHNIQUE = {
   scale: 'scales',
   arpeggio: 'arpeggios',
-  triads: 'triads up the scale',
+  triads: 'triads up the scale (not in Hanon)',
   chromatic: 'chromatic scales',
 };
 const HANDS_TEXT = { both: 'hands together', right: 'right hand', left: 'left hand' };
@@ -24,9 +24,13 @@ function chromaticLine(tonic, semitones) {
 }
 
 // Harmonic minor for scales and arpeggios; for broken triads, natural minor with a raised 7th in V and vii°.
-function noteAt(tonic, scale, d, raise7) {
-  const n = degreeNote(tonic, scale, d);
-  return scale === 'minor' && raise7 && mod(d, 7) === 6 ? { ...n, acc: n.acc + 1 } : n;
+// Scale degree d. Harmonic minor raises the 7th; melodic minor raises the 6th and 7th going up (`raise`) and
+// falls back to the natural minor coming down, as in Hanon's "2." minor scales.
+function noteAt(tonic, scale, d, raise) {
+  const n = degreeNote(tonic, scale === 'major' ? 'major' : 'minor', d);
+  const deg = mod(d, 7);
+  const up = raise && (deg === 6 || (scale === 'melodic' && deg === 5));
+  return scale !== 'major' && up ? { ...n, acc: n.acc + 1 } : n;
 }
 
 // The right-hand line as scale degrees, plus fixed fingers where the exercise has a traditional pattern.
@@ -39,7 +43,8 @@ function plan(kind, octaves) {
   const top = 7 * octaves;
   if (kind === 'scale') {
     const up = Array.from({ length: top + 1 }, (_, i) => i);
-    return { degrees: [...up, ...up.slice(0, -1).reverse()], raise: () => true };
+    // raise(i): true on the way up (melodic minor uses it; harmonic minor raises its 7th both ways anyway).
+    return { degrees: [...up, ...up.slice(0, -1).reverse()], raise: (i, scale) => scale !== 'melodic' || i <= top };
   }
   if (kind === 'arpeggio') {
     const up = [];
@@ -87,7 +92,7 @@ export function makeTechnique(spec, settings, keys, rng) {
   let placed = null;
   for (let octaves = wanted; octaves >= 1 && !placed; octaves--) {
     const { degrees, raise, fingers, semitones } = plan(spec.kind, octaves);
-    const line = semitones ? chromaticLine(tonic, semitones) : degrees.map((d, i) => noteAt(tonic, spec.scale, d, raise(i)));
+    const line = semitones ? chromaticLine(tonic, semitones) : degrees.map((d, i) => noteAt(tonic, spec.scale, d, raise(i, spec.scale)));
     const playing = (k) => [...(hands !== 'left' ? shifted(line, k) : []), ...(hands !== 'right' ? shifted(line, k - apart) : [])];
     for (const [lo, hi] of ranges) {
       const down = [0, -1, 1, -2, 2].find((k) => playing(k).every((n) => midiOf(n) >= lo && midiOf(n) <= hi));
@@ -124,7 +129,8 @@ export function makeTechnique(spec, settings, keys, rng) {
     };
   });
 
-  const keyName = `${noteName(tonic)} ${spec.scale}`;
+  const SCALE_NAME = { major: 'major', minor: 'harmonic minor', melodic: 'melodic minor' };
+  const keyName = `${noteName(tonic)} ${spec.kind === 'scale' ? SCALE_NAME[spec.scale] : spec.scale === 'major' ? 'major' : 'minor'}`;
   const what = {
     scale: `${keyName} scale`,
     arpeggio: `${keyName} arpeggio`,
@@ -139,9 +145,10 @@ export function makeTechnique(spec, settings, keys, rng) {
   const shape = spec.kind === 'triads' ? `Up ${range}` : `Up ${range} and back down`;
   return {
     check: 'steps', exact: true, technique: true, steps, given: [], hint: null, split: 0,
+    keySig: spec.kind === 'chromatic' ? 0 : keySignature(tonic, spec.scale), // Hanon writes chromatic scales without one
     answer: steps.flatMap((st) => st.notes),
     title: `${what}, ${range}`, // how far it goes is part of the exercise's name
-    subtitle: `${shape}, ${handsText}.${shortened} Suggested fingers are above the right hand and below the left.`,
+    subtitle: `${shape}, ${handsText}.${shortened}${spec.kind === 'triads' ? ' (Not one of Hanon’s exercises.)' : ''} Suggested fingers are above the right hand and below the left.`,
     answerTitle: `${what}, ${range}`, answerDetail: `${shape.toLowerCase()}, ${handsText}`,
     playback: steps.map((st, i) => ({ midis: st.notes.map(midiOf), at: i * len * SECONDS_PER_BEAT, dur: len * SECONDS_PER_BEAT * 0.95 })),
   };

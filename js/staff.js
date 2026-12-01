@@ -6,7 +6,7 @@ const S = 10;            // staff line spacing
 const T = 72;            // treble top line (F5); room above for notes up to C7 and their fingering
 const B = T + 70;        // bass top line (A3)
 const HEIGHT = 244;
-const X0 = 92;           // first column area starts after the clefs
+const X_CLEF = 74;       // where the key signature starts, just after the clefs
 const ACC = { '-2': '𝄫', '-1': '♭', 0: '♮', 1: '♯', 2: '𝄪' };
 
 // Which staff a note goes on: its own choice (e.g. the left hand stays in the bass clef), else by pitch.
@@ -30,12 +30,44 @@ function fitGlyph(text, glyph, x, top, bottom) {
 }
 
 // Centre a sharp/natural on the note; a flat's bowl (its lower part) sits on the note instead.
+// The visible ink of a glyph (not its text box, which includes empty space above and below), measured once the
+// music font has loaded.
+const ACC_FONT = '19px "Noto Music"';
+const inkCache = new Map();
+let measureCtx = null;
+function ink(glyph, font = ACC_FONT) {
+  const key = glyph + font;
+  if (inkCache.has(key)) return inkCache.get(key);
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  measureCtx.font = font;
+  const m = measureCtx.measureText(glyph);
+  const out = { ascent: m.actualBoundingBoxAscent, descent: m.actualBoundingBoxDescent };
+  if (document.fonts?.check(font)) inkCache.set(key, out); // don't remember a stand-in font's shape
+  return out;
+}
+
+// Sharps, naturals and double sharps are centred on their line or space; a flat's bowl sits on it,
+// so its stem rises above.
 function placeAccidental(text, glyph, y, acc) {
   text.textContent = glyph;
-  const box = text.getBBox();
-  if (!box.height) return;
-  const target = acc < 0 ? y - box.height * 0.22 : y;
-  text.setAttribute('y', y + target - (box.y + box.height / 2));
+  const { ascent, descent } = ink(glyph);
+  const baseline = acc < 0 ? y + S * 0.45 - descent : y + (ascent - descent) / 2;
+  text.setAttribute('y', baseline);
+}
+
+// Key signatures: where each sharp or flat goes on the treble staff (staff positions, C4 = 28); the bass staff is
+// the same two octaves (14 steps) lower.
+const KEY_SHARPS = [38, 35, 39, 36, 33, 37, 34]; // F C G D A E B
+const KEY_FLATS = [34, 37, 33, 36, 32, 35, 31];  // B E A D G C F
+const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6];       // letters (C = 0): F C G D A E B
+const FLAT_ORDER = [6, 2, 5, 1, 4, 0, 3];        // B E A D G C F
+
+// The accidental each letter carries in a key with `sig` sharps (positive) or flats (negative).
+export function keyAccidentals(sig) {
+  const acc = Array(7).fill(0);
+  if (sig > 0) SHARP_ORDER.slice(0, sig).forEach((l) => { acc[l] = 1; });
+  if (sig < 0) FLAT_ORDER.slice(0, -sig).forEach((l) => { acc[l] = -1; });
+  return acc;
 }
 
 function ledgers(d, treble) {
@@ -62,8 +94,10 @@ function ottavaFor(ds, treble) {
 // columns: [{ notes: [{ n, cls, finger?, staff? }], label?, bar? }] — bar draws a bar line before the column. carry: accidentals persist left to right (melodies).
 // Notes far above or below a staff get written nearer it with 8va/15ma (or 8vb/15mb) automatically.
 // caption: a short note drawn in the top-left corner (e.g. which page of a long exercise this is).
-export function renderStaff(svg, columns, { carry = false, caption = '' } = {}) {
-  // Long phrases widen the staff instead of crowding the notes.
+// keySig: sharps (positive) or flats (negative) in the key signature, or 0 for none.
+export function renderStaff(svg, columns, { carry = false, caption = '', keySig = 0 } = {}) {
+  // The notes start after the clef and the key signature. Long phrases widen the staff instead of crowding.
+  const X0 = X_CLEF + Math.abs(keySig) * 9 + 18;
   const WIDTH = Math.max(520, X0 + 24 + columns.length * 36);
   svg.setAttribute('viewBox', `0 0 ${WIDTH} ${HEIGHT}`);
   svg.replaceChildren();
@@ -80,6 +114,15 @@ export function renderStaff(svg, columns, { carry = false, caption = '' } = {}) 
   if (caption) el('text', { x: 8, y: 14, class: 'col-label caption' }, g).textContent = caption;
   const OTTAVA = { 1: '8va', 2: '15ma', '-1': '8vb', '-2': '15mb' };
   // 8va/15ma go above the staff they apply to, 8vb/15mb below it (for the bass staff, below its fingering).
+  const inKey = keyAccidentals(keySig);
+  const sigPos = keySig > 0 ? KEY_SHARPS : KEY_FLATS;
+  for (let i = 0; i < Math.abs(keySig); i++) {
+    const glyph = keySig > 0 ? '♯' : '♭';
+    const acc = Math.sign(keySig);
+    placeAccidental(el('text', { x: X_CLEF + i * 9, class: 'acc key-sig' }, g), glyph, yOf(sigPos[i], true), acc);
+    placeAccidental(el('text', { x: X_CLEF + i * 9, class: 'acc key-sig' }, g), glyph, yOf(sigPos[i] - 14, false), acc);
+  }
+
   // Which staff each note sits on (its own choice, e.g. the left hand in the bass clef, else by pitch),
   // then how far each staff's notes need moving to sit near it.
   const staffOf = (it) => (it.staff ? it.staff === 'treble' : onTreble(staffPos(it.n)));
@@ -115,10 +158,11 @@ export function renderStaff(svg, columns, { carry = false, caption = '' } = {}) 
     });
 
     // Which accidentals to show.
-    if (!carry || col.bar) accState.clear(); // accidentals last until the bar line
+    // An accidental lasts until the bar line; otherwise each letter is what the key signature says.
+    if (!carry || col.bar) accState.clear();
     for (const it of notes) {
       const key = `${it.n.letter}/${it.n.octave}`;
-      const current = accState.get(key) ?? 0;
+      const current = accState.get(key) ?? inKey[it.n.letter];
       it.showAcc = it.n.acc !== current;
       accState.set(key, it.n.acc);
     }

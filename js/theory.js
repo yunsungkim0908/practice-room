@@ -167,3 +167,10 @@ export function spellMidi(midi, context = [], preferFlats = false) {
   const base = { ...pick, octave: 0 };
   return { ...pick, octave: Math.round((midi - midiOf(base)) / 12) };
 }
+
+// Key signature for a key: the number of sharps (positive) or flats (negative) in its scale.
+// Minor keys use the natural minor, so a raised 6th or 7th is written as an accidental, as in printed music.
+export function keySignature(tonic, scale) {
+  const kind = scale === 'major' ? 'major' : 'minor';
+  return [0, 1, 2, 3, 4, 5, 6].reduce((sum, d) => sum + degreeNote(tonic, kind, d).acc, 0);
+}

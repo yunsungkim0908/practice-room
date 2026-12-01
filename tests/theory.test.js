@@ -340,3 +340,35 @@ test('chromatic scales: every semitone up and back, one practice item, any start
     assert.equal(new Set(ex.steps.slice(0, 12).map((st) => st.bar)).size, 1); // twelve to a bar
   }
 });
+
+test('melodic minor goes up with a raised 6th and 7th and comes down natural', () => {
+  const ex = makeExercise('technique', { key: 'k', label: 'l', kind: 'scale', scale: 'melodic' }, { ...allSettings, techOctaves: 1, techHands: 'right', minorKeys: ['A'] });
+  const line = ex.steps.map((st) => noteName(st.notes[0]));
+  assert.equal(line.slice(0, 8).join(' '), 'A B C D E F♯ G♯ A');
+  assert.equal(line.slice(7).join(' '), 'A G F E D C B A');
+  assert.ok(ex.title.startsWith('A melodic minor scale'));
+  assert.equal(ex.keySig, 0);
+  // Melodic minor is only offered for scales.
+  const items = specsFor('technique', { ...allSettings, techScales: ['melodic'], techKinds: ['scale', 'arpeggio', 'triads'] });
+  assert.deepEqual(items.map((sp) => sp.kind), ['scale']);
+});
+
+test('key signatures: majors by their sharps and flats, minors by their relative major', async () => {
+  const { keySignature } = await import('../js/theory.js');
+  const sig = (k, scale) => keySignature(parseNote(k), scale);
+  assert.deepEqual(['C', 'G', 'D', 'F#', 'F', 'Bb', 'Db'].map((k) => sig(k, 'major')), [0, 1, 2, 6, -1, -2, -5]);
+  assert.deepEqual(['A', 'E', 'G#', 'D', 'C', 'Eb'].map((k) => sig(k, 'minor')), [0, 1, 5, -1, -3, -6]);
+  assert.equal(sig('E', 'melodic'), 1);
+});
+
+test('melodies and phrases do not all start on the tonic', () => {
+  const firsts = new Set();
+  for (let i = 0; i < 200; i++) firsts.add(melodyDegrees(5, Math.random)[0]);
+  assert.ok(firsts.size >= 5, [...firsts].join(','));
+  let notTonic = 0;
+  for (let i = 0; i < 100; i++) {
+    const ex = makeExercise('read-hands', { key: 'k', label: 'l', kind: 'phrase', scale: 'major', lh: 'root' }, { ...allSettings, phraseBars: 2, majorKeys: ['C'] });
+    if (midiOf(ex.steps[0].notes.at(-1)) % 12 !== 0) notTonic += 1;
+  }
+  assert.ok(notTonic > 30, `only ${notTonic} of 100 phrases started off the tonic`);
+});
