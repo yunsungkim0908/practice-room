@@ -28,6 +28,7 @@ export class Tracker {
     this.step = 0;              // phrase: current step
     this.stepGot = [];          // phrase: notes pressed during the current step
     this.shift = null;          // phrase in any key: semitones from the written key
+    this.restrike = null;       // phrase: notes a step finished on without striking, if struck again next
     this.marks = [];            // notes to colour for the latest verdict
     this.progress = 0;          // phrase steps completed
     this.played = [];           // melody: notes to draw
@@ -93,6 +94,13 @@ export class Tracker {
 
   pressStep(m) {
     const steps = this.ex.steps;
+    // A step can finish on notes that were still sounding (a held bass, a common tone, the pedal). If the player
+    // then strikes one of those notes again, it belongs to that finished step, not to the next one.
+    if (this.restrike?.has(m)) {
+      this.restrike.delete(m);
+      return { status: 'pending', marks: [{ midi: m, ok: true }], done: this.step };
+    }
+    this.restrike = null;
     this.stepGot.push(m);
     let want = steps[this.step].notes.map(midiOf).sort((a, b) => a - b);
     if (this.anyKey && this.shift === null) {
@@ -113,7 +121,8 @@ export class Tracker {
     if (!matchStep(sounding, want, split, this.strict).ok) {
       return { status: 'pending', marks: sounding.map((x) => ({ midi: x, ok: true })), done: this.step };
     }
-    this.playedSteps.push(sounding.sort((a, b) => a - b));
+    this.playedSteps.push([...sounding].sort((a, b) => a - b));
+    this.restrike = new Set(sounding.filter((x) => !this.stepGot.includes(x)));
     this.step += 1;
     this.progress = this.step;
     this.stepGot = [];
