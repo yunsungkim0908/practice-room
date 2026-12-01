@@ -27,7 +27,7 @@ No keyboard? Click the on-screen keys or type `A W S E D F T G Y H U J K` (Z/X c
 
 Melodies, phrases and technique can be limited to chosen keys (none chosen means all keys). Items you miss come up more often. The answer is only shown when you ask for it (*Show answer* or Backspace). Practice set, options and stats are saved in the browser.
 
-Sound is a sampled grand piano (Salamander, loaded from tonejs.github.io; a built-in synth stands in offline). A sustain pedal is understood.
+Sound is a sampled upright piano (FreePats "Upright Piano KW", public domain, stored in `samples/piano/`; see its README). A sustain pedal is understood.
 
 Controls: **Next**, **Replay** and **Show answer** can live on your MIDI keyboard's own buttons or pads: open *Keyboard buttons*, click *Learn*, press the button (transport buttons, controller buttons, pads and program changes all work). Otherwise use `Enter`, `Space` and `Backspace`.
 

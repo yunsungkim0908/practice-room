@@ -1,9 +1,8 @@
-// Piano sound: recorded Salamander Grand Piano samples (one every minor third, A1 to C8),
-// each note pitched from the nearest sample. Until they load, or if they can't, a small synth stands in.
-const SAMPLE_URL = 'https://tonejs.github.io/audio/salamander/';
-const SAMPLE_NOTES = [];
-for (let m = 33; m <= 108; m += 3) SAMPLE_NOTES.push(m); // A1, C2, D♯2, F♯2, ... C8
-const SAMPLE_NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
+// Piano sound: the "Upright Piano KW" samples from the FreePats project (public domain, CC0), stored with the app
+// in samples/piano/ and named by MIDI note. They're recorded about every minor third, and each note is pitched
+// from the nearest one. Until they load, or if they can't, a small synth stands in.
+const SAMPLE_NOTES = [24, 30, 35, 39, 42, 47, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 107];
+const sampleUrl = (m) => new URL(`../samples/piano/${m}.m4a`, import.meta.url);
 const samples = new Map(); // midi -> AudioBuffer
 let loading = null;
 
@@ -35,8 +34,7 @@ export function ready() {
 function loadSamples() {
   loading ??= Promise.all(SAMPLE_NOTES.map(async (m) => {
     try {
-      const name = `${SAMPLE_NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
-      const res = await fetch(`${SAMPLE_URL}${name}.mp3`);
+      const res = await fetch(sampleUrl(m));
       samples.set(m, await ctx.decodeAudioData(await res.arrayBuffer()));
     } catch { /* offline: the synth covers this note */ }
   }));
