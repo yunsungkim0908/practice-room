@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Practice Room</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Noto+Music&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1 class="brand">Practice Room</h1>
+    <nav class="modes" id="modes" aria-label="Practice mode"></nav>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-live="polite">
+      <div class="prompt">
+        <h2 class="title" id="title">Ready when you are</h2>
+        <p class="subtitle" id="subtitle">Press Start, then play on your keyboard.</p>
+      </div>
+
+      <div class="feedback-row">
+        <p class="feedback" id="feedback"></p>
+        <div class="controls">
+          <button id="btn-start" class="primary">Start</button>
+          <button id="btn-play" hidden>Replay <kbd>Space</kbd></button>
+          <button id="btn-reveal" hidden>Show answer <kbd>⌫</kbd></button>
+          <button id="btn-next" hidden>Next <kbd>Enter</kbd></button>
+        </div>
+      </div>
+
+      <div class="staff-wrap">
+        <svg class="staff" id="staff" role="img" aria-label="Grand staff"></svg>
+      </div>
+
+      <div class="stage-foot">
+        <div class="readout" id="readout">
+          <span class="readout-label">You’re holding</span>
+          <span class="readout-chord" id="readout-chord">–</span>
+          <span class="readout-alts" id="readout-alts"></span>
+        </div>
+        <p class="session" id="session">Nothing played yet.</p>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="tabs" role="tablist" aria-label="Settings">
+        <button type="button" role="tab" data-tab="practice" id="tab-btn-practice">Practice set</button>
+        <button type="button" role="tab" data-tab="options">Options</button>
+        <button type="button" role="tab" data-tab="buttons">Buttons</button>
+        <button type="button" role="tab" data-tab="progress">Progress</button>
+      </div>
+      <div class="tab-panel" role="tabpanel" data-panel="practice"><div id="pool"></div></div>
+      <div class="tab-panel" role="tabpanel" data-panel="options"><div id="options"></div></div>
+      <div class="tab-panel" role="tabpanel" data-panel="buttons">
+        <p class="pool-note">Use buttons or pads on your MIDI keyboard instead of Enter, Space and Backspace. Click Learn, then press the button you want.</p>
+        <div id="buttons"></div>
+      </div>
+      <div class="tab-panel" role="tabpanel" data-panel="progress">
+        <h3>Needs work</h3>
+        <ol class="weak" id="weak"></ol>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="keys">
+    <div id="piano"></div>
+    <div class="keys-foot">
+      <p class="midi" id="midi-status"><span class="dot"></span><span class="text">Looking for MIDI…</span></p>
+      <p class="qwerty">No MIDI keyboard? Click the keys, or type A W S E D F T G Y H U J K. Z and X change octave.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
