@@ -258,7 +258,7 @@ test('technique: every key, kind and hand setting generates a playable exercise'
   assert.equal(c.steps.slice(0, 15).map((st) => st.notes[1].finger).join(''), '123123412312345');
   assert.equal(c.steps.slice(0, 15).map((st) => st.notes[0].finger).join(''), '543213214321321');
   assert.equal(midiOf(c.steps[0].notes[1]) - midiOf(c.steps[0].notes[0]), 12); // hands an octave apart
-  // Triads up the scale use Hanon's 1-3-5-3.
+  // Triads up the scale: 1-3-5-3 on white keys.
   const t = makeExercise('technique', { key: 'k', label: 'l', kind: 'triads', scale: 'minor' }, { ...allSettings, minorKeys: ['A'], techHands: 'right', techOctaves: 1 });
   assert.equal(t.steps.slice(0, 8).map((st) => st.notes[0].finger).join(''), '13531353');
   assert.ok(names(t.steps.slice(16, 20).flatMap((st) => st.notes)).includes('G♯'), 'V in A minor has G♯');
@@ -371,4 +371,24 @@ test('melodies and phrases do not all start on the tonic', () => {
     if (midiOf(ex.steps[0].notes.at(-1)) % 12 !== 0) notTonic += 1;
   }
   assert.ok(notTonic > 30, `only ${notTonic} of 100 phrases started off the tonic`);
+});
+
+test('triads up the scale keep the thumb off black keys, in every key and both hands', async () => {
+  const { KEYS } = await import('../js/exercises.js');
+  const { isBlack } = await import('../js/fingering.js');
+  for (const scale of ['major', 'minor']) {
+    for (const key of KEYS[scale]) {
+      const ex = makeExercise('technique', { key: 'k', label: 'l', kind: 'triads', scale }, { ...allSettings, techHands: 'both', techOctaves: 1, [`${scale}Keys`]: [key] });
+      for (const st of ex.steps) {
+        for (const n of st.notes) assert.ok(!(n.finger === 1 && isBlack(midiOf(n))), `${key} ${scale}: thumb on ${noteName(n)}`);
+      }
+      // The shape stays the same: 3 on the third and 5 on the right hand's fifth, 5 on the left hand's root.
+      ex.steps.slice(0, -1).forEach((st, i) => {
+        const [lh, rh] = st.notes;
+        if (i % 4 === 2) assert.equal(rh.finger, 5);
+        if (i % 4 === 0) assert.equal(lh.finger, 5);
+        if (i % 2 === 1) { assert.equal(rh.finger, 3); assert.equal(lh.finger, 3); }
+      });
+    }
+  }
 });

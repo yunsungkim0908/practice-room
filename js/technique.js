@@ -1,7 +1,7 @@
 // Hanon-style technique: scales, arpeggios and broken triads up the scale, in any key,
 // hands an octave apart (or one hand), with suggested fingering on every note.
 import { degreeNote, keySignature, midiOf, mod, noteName, parseNote, spellMidi } from './theory.js';
-import { arpeggioFingering, chromaticFingering, scaleFingering } from './fingering.js';
+import { arpeggioFingering, chromaticFingering, isBlack, scaleFingering } from './fingering.js';
 
 export const TECHNIQUE = {
   scale: 'scales',
@@ -51,7 +51,7 @@ function plan(kind, octaves) {
     for (let d = 0; d <= top; d++) if ([0, 2, 4].includes(mod(d, 7))) up.push(d);
     return { degrees: [...up, ...up.slice(0, -1).reverse()], raise: () => true };
   }
-  // Triads up the scale: 1-3-5-3 on each degree, then the top tonic. Hanon's fingering: 1 3 5 3 / 5 3 1 3.
+  // Triads up the scale: root–3rd–5th–3rd on each degree, then the top tonic.
   const degrees = [];
   const raised = [];
   for (let d = 0; d < top; d++) {
@@ -62,11 +62,19 @@ function plan(kind, octaves) {
   }
   degrees.push(top);
   raised.push(false);
-  const group = (hand) => (hand === 'right' ? [1, 3, 5, 3] : [5, 3, 1, 3]);
+  // Each group is root–3rd–5th–3rd: right hand 1-3-5-3, left hand 5-3-1-3, except that the thumb stays off
+  // black keys: a black root takes 2 in the right hand (2-3-5-3), a black 5th takes 2 in the left (5-3-2-3).
+  // This one isn't Hanon's, so the fingering is the app's suggestion, not a book's.
+  const group = (hand, root, fifth) => (hand === 'right'
+    ? [isBlack(root) ? 2 : 1, 3, 5, 3]
+    : [5, 3, isBlack(fifth) ? 2 : 1, 3]);
   return {
     degrees,
     raise: (i) => raised[i],
-    fingers: (hand) => [...degrees.slice(0, -1).map((_, i) => group(hand)[i % 4]), hand === 'right' ? 2 : 4],
+    fingers: (hand, midis) => [
+      ...degrees.slice(0, -1).map((_, i) => group(hand, midis[i - (i % 4)], midis[i - (i % 4) + 2])[i % 4]),
+      hand === 'right' ? 2 : 4,
+    ],
   };
 }
 
@@ -103,7 +111,7 @@ export function makeTechnique(spec, settings, keys, rng) {
   const rh = shifted(line, down);
   const lh = shifted(line, down - apart);
   const fingerFor = (hand, line) => {
-    if (fingers) return fingers(hand);
+    if (fingers) return fingers(hand, line.map(midiOf));
     if (spec.kind === 'chromatic') return chromaticFingering(line.map(midiOf), hand);
     if (spec.kind === 'scale') {
       const oneOctave = [0, 1, 2, 3, 4, 5, 6].map((d) => midiOf(line[d]));
