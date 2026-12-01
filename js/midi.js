@@ -34,19 +34,32 @@ export function parseMessage(data, port) {
   return null;
 }
 
-export async function connectMidi(onMessage, onStatus) {
+// Plain MIDI access by default ("use your MIDI devices"): notes, pedal, controllers, pads and program changes.
+// System-exclusive access ("control and reprogram your MIDI devices") is asked for only when it's needed:
+// some keyboards' transport buttons send MIDI Machine Control, which arrives as system-exclusive messages.
+// The app only ever listens; it never sends anything to the keyboard.
+let current = null; // { access, onMessage, onStatus, sysex }
+
+export async function connectMidi(onMessage, onStatus, { sysex = false } = {}) {
   if (!navigator.requestMIDIAccess) {
     onStatus({ ok: false, text: 'This browser can’t read MIDI. Use Chrome or Edge.' });
     return;
   }
   let access;
   try {
-    // System-exclusive access lets transport buttons that use MIDI Machine Control through; fall back without it.
-    access = await navigator.requestMIDIAccess({ sysex: true }).catch(() => navigator.requestMIDIAccess());
+    access = sysex
+      ? await navigator.requestMIDIAccess({ sysex: true }).catch(() => null)
+      : await navigator.requestMIDIAccess();
+    if (!access) {
+      if (current) return; // declined an upgrade: keep the plain connection we already have
+      access = await navigator.requestMIDIAccess();
+      sysex = false;
+    }
   } catch {
     onStatus({ ok: false, text: 'MIDI access was blocked. Allow it in the address bar and reload.' });
     return;
   }
+  current = { access, onMessage, onStatus, sysex };
 
   const refresh = () => {
     const inputs = [...access.inputs.values()];
@@ -63,4 +76,21 @@ export async function connectMidi(onMessage, onStatus) {
   };
   access.onstatechange = refresh;
   refresh();
+}
+
+// Upgrade to system-exclusive access (for transport buttons). Resolves true if granted; plain MIDI keeps
+// working either way.
+export async function enableSysex() {
+  if (!current || current.sysex || !navigator.requestMIDIAccess) return !!current?.sysex;
+  const plain = current.access;
+  try {
+    await connectMidi(current.onMessage, current.onStatus, { sysex: true });
+  } catch {
+    return false;
+  }
+  if (current.access === plain) return false; // declined: still on plain access
+  // Listen only through the new connection, so nothing arrives twice.
+  plain.onstatechange = null;
+  for (const input of plain.inputs.values()) input.onmidimessage = null;
+  return true;
 }

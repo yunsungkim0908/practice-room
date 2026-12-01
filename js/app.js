@@ -1,5 +1,5 @@
 import * as audio from './audio.js';
-import { connectMidi } from './midi.js';
+import { connectMidi, enableSysex } from './midi.js';
 import { renderStaff } from './staff.js';
 import { createKeyboard } from './keyboard.js';
 import { nameChord } from './chordname.js';
@@ -283,6 +283,8 @@ function buildButtons() {
     learn.addEventListener('click', () => {
       state.learning = learning ? null : action;
       buildButtons();
+      // Some transport buttons only come through with system-exclusive access: ask for it now, when it's needed.
+      if (state.learning) enableSysex();
     });
     if (bound && !learning) {
       const clear = document.createElement('button');
@@ -755,10 +757,12 @@ $('btn-play').addEventListener('click', playCurrent);
 $('btn-reveal').addEventListener('click', reveal);
 $('btn-next').addEventListener('click', nextExercise);
 
+// Plain MIDI access, unless a transport button that needs system-exclusive access was learned before
+// (Chrome remembers that permission, so asking again doesn't prompt).
 connectMidi(onMidi, ({ ok, text }) => {
   $('midi-status').classList.toggle('ok', ok);
   $('midi-status').querySelector('.text').textContent = text;
-});
+}, { sysex: Object.values(settings.midiButtons).some((b) => b.sig.includes('|mmc|')) });
 
 if (!ALL_MODES[settings.mode]) settings.mode = 'chords';
 buildModes();
