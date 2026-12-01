@@ -516,8 +516,10 @@ function render(message) {
   renderStaff($('staff'), columns, { carry, keySig: state.ex?.keySig ?? 0 });
   $('pager').hidden = !pager;
   $('page-label').textContent = pager ?? '';
-  $('page-prev').disabled = !state.pages || state.pageShown <= 0;
-  $('page-next').disabled = !state.pages || state.pageShown >= state.pages - 1;
+  // Arrows on the staff's edges, each only when there's a page that way.
+  $('page-prev').hidden = !state.pages || state.pageShown <= 0;
+  $('page-next').hidden = !state.pages || state.pageShown >= state.pages - 1;
+  $('staff').parentElement.classList.toggle('paged', state.pages > 1); // room beside the staff for the arrows
   piano.paint(keyStates());
 
   // Live chord name for whatever is held down.

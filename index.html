@@ -32,13 +32,11 @@
         </div>
       </div>
 
-      <div class="pager" id="pager" hidden>
-        <button type="button" id="page-prev" aria-label="Earlier notes">‹</button>
-        <span id="page-label"></span>
-        <button type="button" id="page-next" aria-label="Later notes">›</button>
-      </div>
+      <p class="pager" id="pager" hidden><span id="page-label"></span></p>
       <div class="staff-wrap">
+        <button type="button" class="page-arrow prev" id="page-prev" aria-label="Earlier notes" title="Earlier notes (←)" hidden>‹</button>
         <svg class="staff" id="staff" role="img" aria-label="Grand staff"></svg>
+        <button type="button" class="page-arrow next" id="page-next" aria-label="Later notes" title="Later notes (→)" hidden>›</button>
       </div>
 
       <div class="stage-foot">
