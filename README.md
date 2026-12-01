@@ -2,6 +2,8 @@
 
 Music theory and ear training with a MIDI keyboard, in the browser.
 
+**Try it:** https://www.yunsungkim.com/practice-room/ (Chrome or Edge, with a MIDI keyboard plugged in).
+
 ## Run
 
 ```sh
